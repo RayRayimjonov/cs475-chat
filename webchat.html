@@ -155,6 +155,13 @@
   }
   .folder-row button:hover { background: var(--hover); color: var(--error); }
   .folder-pick { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 14px; }
+  .modal-field { display: flex; flex-direction: column; gap: 6px; }
+  .modal-field label { font-size: 13px; color: var(--muted); }
+  .modal-field input, .modal-field select {
+    padding: 10px 12px; border-radius: 10px; background: var(--panel);
+    border: 1px solid var(--border); color: var(--text); font: inherit;
+  }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
   /* .inline is a pill meant for the wallpaper, so dialogs get their own link button. */
   .modal-link {
     align-self: flex-start; background: none; border: 0; color: var(--accent);
@@ -170,7 +177,13 @@
   aside h2 {
     font-size: 13px; font-weight: 500; color: var(--accent);
     margin: 10px 0 2px; padding: 0 12px;
+    display: flex; align-items: center; justify-content: space-between;
   }
+  aside h2 button {
+    background: none; border: 0; color: var(--accent); font-size: 18px; line-height: 1;
+    padding: 0 4px; cursor: pointer; border-radius: 6px;
+  }
+  aside h2 button:hover { background: var(--hover); }
   aside ul { list-style: none; margin: 0; padding: 0 6px; }
   aside li button {
     width: 100%; text-align: left; background: none; color: var(--text); font-weight: 400;
@@ -197,13 +210,6 @@
   .avatar.has-pic { background-size: cover; background-position: center; color: transparent; }
   #settings-btn { font-size: 15px; line-height: 1; padding: 6px 10px; }
 
-  #new-room { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 12px 0; }
-  #new-room input { flex: 1 1 100%; padding: 7px 10px; border-radius: 10px; }
-  #new-room select {
-    flex: 1; padding: 6px 4px; background: var(--panel); color: var(--text);
-    border: 1px solid var(--border); border-radius: 10px; font-size: 13px;
-  }
-  #new-room button { padding: 6px 12px; border-radius: 10px; }
 
   button.inline {
     padding: 2px 10px; font-size: 13px; border-radius: 10px; margin-left: 6px;
@@ -394,7 +400,25 @@
   }
 
   @media (max-width: 700px) {
-    #chat.on { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    /* The rail keeps its column; everything else stacks. Without naming all four
+       areas the panel would claim a row of its own and squeeze the conversation. */
+    #chat.on,
+    #chat.on.info-open {
+      grid-template-columns: 56px 1fr;
+      grid-template-rows: auto 1fr;
+      grid-template-areas: "rail list" "rail main";
+    }
+    #rail { grid-area: rail; }
+    /* min-width: 0 so the sideways-scrolling list cannot widen the column and push
+       the conversation's own controls off the screen. */
+    aside { grid-area: list; min-width: 0; }
+    main { grid-area: main; min-width: 0; }
+    #chat.on.info-open #info {
+      grid-area: main; border-left: 0;
+    }
+    #chat.on.info-open main { display: none; }
+    #rail button { width: 48px; padding: 6px 2px; font-size: 10px; }
+    #rail button .glyph { font-size: 17px; }
     aside { border-right: 0; border-bottom: 1px solid var(--border); flex-direction: row;
             gap: 16px; padding: 10px 8px; max-height: 150px; overflow-x: auto; }
     aside section { flex: 1; min-width: 160px; }
@@ -422,16 +446,8 @@
       <input id="search" autocomplete="off" placeholder="Search rooms and people">
     </div>
     <section>
-      <h2>Rooms</h2>
+      <h2>Rooms<button id="add-room" title="New room">+</button></h2>
       <ul id="rooms"></ul>
-      <form id="new-room">
-        <input id="new-room-name" placeholder="new room" maxlength="48">
-        <select id="new-room-kind" title="Who can see and join this room">
-          <option value="private">private</option>
-          <option value="public">public</option>
-        </select>
-        <button>Go</button>
-      </form>
     </section>
     <section id="dms-section" hidden>
       <h2>Private chats</h2>
@@ -864,7 +880,6 @@ function hero(name, subtitle, roomWire) {
   const wrap = document.createElement("div");
   wrap.className = "info-hero";
   const pic = avatar(name, false, roomWire);
-  if (big) pic.classList.remove("sm");
   const title = document.createElement("div");
   title.className = "name"; title.textContent = name;
   wrap.append(pic, title);
@@ -1175,12 +1190,46 @@ $("compose").onsubmit = (e) => {
   handleInput(text);
 };
 
-$("new-room").onsubmit = (e) => {
-  e.preventDefault();
-  const name = $("new-room-name").value.trim();
-  if (name) createRoom(name, $("new-room-kind").value);
-  $("new-room-name").value = "";
-};
+function openNewRoom() {
+  const field = document.createElement("div");
+  field.className = "modal-field";
+  const nameLabel = document.createElement("label");
+  nameLabel.textContent = "Room name — spaces and punctuation are fine";
+  const name = document.createElement("input");
+  name.maxLength = 48; name.placeholder = "Study Group / CS 475";
+  field.append(nameLabel, name);
+
+  const kindField = document.createElement("div");
+  kindField.className = "modal-field";
+  const kindLabel = document.createElement("label");
+  kindLabel.textContent = "Who can see and join it";
+  const kind = document.createElement("select");
+  for (const [value, text] of [["private", "Private — invitation only"],
+                               ["public", "Public — anyone can join"]]) {
+    const option = document.createElement("option");
+    option.value = value; option.textContent = text;
+    kind.append(option);
+  }
+  kindField.append(kindLabel, kind);
+
+  const actions = document.createElement("div");
+  actions.className = "modal-actions";
+  const create = document.createElement("button");
+  create.type = "button"; create.textContent = "Create";
+  const go = () => {
+    if (!name.value.trim()) { name.focus(); return; }
+    createRoom(name.value, kind.value);
+    closeModal();
+  };
+  create.onclick = go;
+  name.onkeydown = (e) => { if (e.key === "Enter") go(); };
+  actions.append(create);
+
+  openModal("New room", [field, kindField, actions]);
+  name.focus();
+}
+
+$("add-room").onclick = openNewRoom;
 
 // ---- chat wallpaper --------------------------------------------------------
 // A viewer's own choice, kept in their browser. Nothing is sent anywhere and nobody
@@ -1445,10 +1494,7 @@ function renderMenu() {
 
   const items = [head];
   items.push(menuItem("👤", "My profile", () => { toggleMenu(false); openInfo("me"); }));
-  items.push(menuItem("➕", "New room", () => {
-    toggleMenu(false);
-    $("new-room-name").focus();
-  }));
+  items.push(menuItem("➕", "New room", () => { toggleMenu(false); openNewRoom(); }));
   items.push(menuItem("📁", "Chat folders", () => { toggleMenu(false); openFolders(); }));
 
   const night = menuItem("🌙", "Night mode", () => setTheme(currentTheme() === "dark" ? "light" : "dark"));
