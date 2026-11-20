@@ -74,6 +74,16 @@ def strip_msg_id(line):
     return "MSG " + rest
 
 
+def wait_for(client, matches, limit=40):
+    """Read from a web client until a line matches, so a test can line up with the
+    server without guessing how much chatter comes first."""
+    for _ in range(limit):
+        line = client.recv()
+        if matches(line):
+            return line
+    raise AssertionError("expected line never arrived")
+
+
 class GatewayTests(unittest.TestCase):
     def setUp(self):
         self.chat = ChatServer("127.0.0.1", 0, log=lambda *a: None)
@@ -189,6 +199,40 @@ class GatewayTests(unittest.TestCase):
         status, body = w.request("GET", "/api/avatar?nick=PICASSO")  # case-insensitive
         self.assertEqual(status, 200)
         self.assertEqual(body, png)
+
+    def test_room_picture_round_trip(self):
+        """A room's picture is stored under its own key, beside the people's."""
+        w = self.web("decorator")
+        pic = bytes.fromhex("89504e470d0a1a0a") + b"room picture" * 4
+        status, _ = w.request("POST", f"/api/avatar?s={w.id}&room=lobby", pic,
+                              headers={"Content-Type": "image/png"})
+        self.assertEqual(status, 204)
+
+        status, body = w.request("GET", "/api/avatars")
+        self.assertIn("room:lobby", json.loads(body))
+        self.assertNotIn("decorator", json.loads(body))
+
+        status, body = w.request("GET", "/api/avatar?room=lobby")
+        self.assertEqual((status, body), (200, pic))
+
+    def test_only_the_owner_may_set_a_room_picture(self):
+        """The lobby has no owner so anyone may dress it, but a room someone made
+        belongs to them."""
+        owner = self.web("owner")
+        owner.send("CREATE private Hideout")
+        wait_for(owner, lambda line: line.startswith("JOINED "))
+        owner.send("ROOMS")            # the gateway learns the owner from these
+        wait_for(owner, lambda line: line == "ENDROOMS")
+
+        intruder = self.web("intruder")
+        pic = bytes.fromhex("89504e470d0a1a0a") + b"x" * 20
+        status, _ = intruder.request("POST", f"/api/avatar?s={intruder.id}&room=hideout",
+                                     pic, headers={"Content-Type": "image/png"})
+        self.assertEqual(status, 403)
+
+        status, _ = owner.request("POST", f"/api/avatar?s={owner.id}&room=hideout",
+                                  pic, headers={"Content-Type": "image/png"})
+        self.assertEqual(status, 204)
 
     def test_avatar_missing_is_404(self):
         w = self.web("nobody")

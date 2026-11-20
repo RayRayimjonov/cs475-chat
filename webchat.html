@@ -13,9 +13,12 @@
     --service-bg: rgba(0,0,0,.22); --service-text: #ffffff;
     --hover: #f4f4f5; --active: #3390ec; --active-text: #ffffff;
     --error: #e53935; --notice-ink: #ffffff; --tick: #4fae4e;
+    --rail: #2b333b; --rail-ink: #a9b4bd; --rail-hover: #3a444e; --rail-active: #ffffff;
   }
+  /* Dark follows the system, unless night mode has been set here: an explicit
+     light choice opts out of the media query, and an explicit dark one opts in. */
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme="light"]) {
       --list-bg: #17212b; --panel: #17212b; --border: #101921; --text: #ffffff; --muted: #8b9398;
       --accent: #5288c1; --accent-text: #ffffff;
       --chat-bg: #0e1621; --pattern: rgba(255,255,255,.04);
@@ -23,7 +26,18 @@
       --service-bg: rgba(0,0,0,.45); --service-text: #ffffff;
       --hover: #202b36; --active: #2b5278; --active-text: #ffffff;
       --error: #ef5350; --notice-ink: #ffffff; --tick: #7fd3ff;
+      --rail: #15202b; --rail-ink: #7d8a95; --rail-hover: #202b36; --rail-active: #ffffff;
     }
+  }
+  :root[data-theme="dark"] {
+      --list-bg: #17212b; --panel: #17212b; --border: #101921; --text: #ffffff; --muted: #8b9398;
+      --accent: #5288c1; --accent-text: #ffffff;
+      --chat-bg: #0e1621; --pattern: rgba(255,255,255,.04);
+      --bubble-in: #182533; --bubble-out: #2b5278; --bubble-shadow: rgba(0,0,0,.35);
+      --service-bg: rgba(0,0,0,.45); --service-text: #ffffff;
+      --hover: #202b36; --active: #2b5278; --active-text: #ffffff;
+      --error: #ef5350; --notice-ink: #ffffff; --tick: #7fd3ff;
+      --rail: #15202b; --rail-ink: #7d8a95; --rail-hover: #202b36; --rail-active: #ffffff;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
@@ -54,9 +68,99 @@
   #login-error { color: var(--error); min-height: 1.4em; font-size: 14px; }
 
   /* shell */
-  #chat { height: 100%; display: none; grid-template-columns: 300px 1fr; }
+  #chat { height: 100%; display: none; grid-template-columns: 72px 300px 1fr; }
   #chat.on { display: grid; }
-  #chat.on.info-open { grid-template-columns: 300px 1fr 320px; }
+  #chat.on.info-open { grid-template-columns: 72px 300px 1fr 320px; }
+
+  /* left rail */
+  #rail {
+    background: var(--rail); display: flex; flex-direction: column; align-items: center;
+    gap: 2px; padding: 8px 0; overflow-y: auto;
+  }
+  #rail button {
+    width: 60px; padding: 8px 2px; background: none; border: 0; border-radius: 10px;
+    color: var(--rail-ink); cursor: pointer; display: flex; flex-direction: column;
+    align-items: center; gap: 3px; font-size: 11px; font-weight: 400; position: relative;
+  }
+  #rail button .glyph { font-size: 20px; line-height: 1; }
+  #rail button:hover { background: var(--rail-hover); }
+  #rail button.current { color: var(--rail-active); background: var(--rail-hover); }
+  #rail .tab-label {
+    max-width: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #rail .pill {
+    position: absolute; top: 4px; right: 8px; background: var(--accent); color: #fff;
+    border-radius: 999px; font-size: 10px; font-weight: 700; padding: 0 5px;
+  }
+  #rail hr { width: 40px; border: 0; border-top: 1px solid var(--rail-hover); margin: 6px 0; }
+
+  /* the menu behind the hamburger */
+  #menu {
+    position: fixed; left: 8px; top: 8px; z-index: 20; width: 272px; padding: 8px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    box-shadow: 0 14px 40px var(--bubble-shadow); display: none;
+  }
+  #menu.on { display: block; }
+  #menu .menu-head {
+    display: flex; align-items: center; gap: 10px; padding: 8px 8px 12px;
+    border-bottom: 1px solid var(--border); margin-bottom: 6px;
+  }
+  #menu .menu-head .who-name { font-weight: 600; }
+  #menu .menu-head .who-id { font-size: 12px; color: var(--muted); }
+  #menu button {
+    width: 100%; background: none; border: 0; color: var(--text); text-align: left;
+    padding: 9px 10px; border-radius: 10px; font-weight: 400; cursor: pointer;
+    display: flex; align-items: center; gap: 12px;
+  }
+  #menu button:hover { background: var(--hover); }
+  #menu .switch {
+    margin-left: auto; width: 34px; height: 18px; border-radius: 999px;
+    background: var(--border); position: relative; flex: none;
+  }
+  #menu .switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+    border-radius: 50%; background: #fff; transition: left .15s;
+  }
+  #menu .switch.on { background: var(--accent); }
+  #menu .switch.on::after { left: 18px; }
+
+  /* modal shared by the folders dialog */
+  #modal-back {
+    position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 30;
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  #modal-back.on { display: flex; }
+  #modal {
+    background: var(--panel); border-radius: 14px; width: min(460px, 100%);
+    max-height: 80vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.4);
+  }
+  #modal .modal-head {
+    display: flex; align-items: center; gap: 10px; padding: 16px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  #modal .modal-head strong { flex: 1; font-size: 17px; font-weight: 600; }
+  #modal .modal-head button {
+    background: none; border: 0; color: var(--muted); font-size: 16px; cursor: pointer;
+    padding: 4px 8px; border-radius: 8px;
+  }
+  #modal-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+  #modal-body .blurb { color: var(--muted); font-size: 13px; text-align: center; }
+  #modal-body h4 { margin: 6px 0 0; font-size: 14px; color: var(--accent); font-weight: 600; }
+  .folder-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; }
+  .folder-row .folder-name { flex: 1; }
+  .folder-row .folder-count { color: var(--muted); font-size: 12px; }
+  .folder-row button {
+    background: none; border: 0; color: var(--muted); cursor: pointer;
+    padding: 4px 8px; border-radius: 8px;
+  }
+  .folder-row button:hover { background: var(--hover); color: var(--error); }
+  .folder-pick { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 14px; }
+  /* .inline is a pill meant for the wallpaper, so dialogs get their own link button. */
+  .modal-link {
+    align-self: flex-start; background: none; border: 0; color: var(--accent);
+    font-weight: 500; padding: 8px 4px; cursor: pointer; border-radius: 8px;
+  }
+  .modal-link:hover { background: var(--hover); }
 
   /* ---- left chat list ---- */
   aside {
@@ -312,6 +416,7 @@
 </div>
 
 <div id="chat">
+  <nav id="rail" aria-label="Folders"></nav>
   <aside>
     <div id="search-wrap">
       <input id="search" autocomplete="off" placeholder="Search rooms and people">
@@ -362,6 +467,18 @@
     </div>
     <div id="info-body"></div>
   </section>
+</div>
+
+<div id="menu" role="menu" aria-label="Main menu"></div>
+
+<div id="modal-back">
+  <div id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-head">
+      <strong id="modal-title"></strong>
+      <button id="modal-close" title="Close">✕</button>
+    </div>
+    <div id="modal-body"></div>
+  </div>
 </div>
 
 <script>
@@ -584,22 +701,27 @@ async function refreshPictures() {
 }
 
 function redrawAvatars() {
-  for (const el of document.querySelectorAll(".avatar[data-nick]")) paintAvatar(el);
+  for (const el of document.querySelectorAll(".avatar[data-nick], .avatar[data-room]")) {
+    paintAvatar(el);
+  }
 }
 
 function paintAvatar(el) {
-  const nick = (el.dataset.nick || "").toLowerCase();
-  const has = withPictures.has(nick);
+  const wire = el.dataset.room || "";
+  const key = wire ? `room:${wire.toLowerCase()}` : (el.dataset.nick || "").toLowerCase();
+  const has = withPictures.has(key);
   el.classList.toggle("has-pic", has);
-  el.style.backgroundImage = has
-    ? `url("/api/avatar?nick=${encodeURIComponent(nick)}&v=${picVersion}")`
-    : "";
+  const query = wire
+    ? `room=${encodeURIComponent(wire)}`
+    : `nick=${encodeURIComponent(key)}`;
+  el.style.backgroundImage = has ? `url("/api/avatar?${query}&v=${picVersion}")` : "";
 }
 
-function avatar(name, small) {
+function avatar(name, small, roomWire) {
   const el = document.createElement("div");
   el.className = "avatar" + (small ? " sm" : "");
   el.dataset.nick = name;
+  if (roomWire) el.dataset.room = roomWire;
   let hash = 0;
   for (const ch of name) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
   // backgroundColor, not the background shorthand: the shorthand also writes an
@@ -706,8 +828,9 @@ function renderHeaderAvatar() {
   // A private chat shows the other person; any other room shows its own initial.
   const el = $("room-avatar");
   const label = roomKind === "dm" ? roomLabel : (roomLabel || room);
-  const fresh = avatar(label || "?");
+  const fresh = avatar(label || "?", false, roomKind === "dm" ? null : room);
   el.dataset.nick = fresh.dataset.nick;
+  if (roomKind === "dm") delete el.dataset.room; else el.dataset.room = room;
   el.textContent = fresh.textContent;
   el.style.backgroundColor = fresh.style.backgroundColor;
   paintAvatar(el);
@@ -737,10 +860,10 @@ function action(label, onclick, danger) {
   return b;
 }
 
-function hero(name, subtitle, big) {
+function hero(name, subtitle, roomWire) {
   const wrap = document.createElement("div");
   wrap.className = "info-hero";
-  const pic = avatar(name);
+  const pic = avatar(name, false, roomWire);
   if (big) pic.classList.remove("sm");
   const title = document.createElement("div");
   title.className = "name"; title.textContent = name;
@@ -776,10 +899,16 @@ function renderRoomInfo(body) {
   const parts = [hero(roomKind === "dm" ? roomLabel : (roomLabel || room),
                       roomKind === "dm" ? "private chat"
                         : memberCount(info)
-                          + (info && info.kind === "private" ? " · private" : ""))];
+                          + (info && info.kind === "private" ? " · private" : ""),
+                      roomKind === "dm" ? null : room)];
 
   const actions = document.createElement("div");
   actions.className = "info-actions";
+  if (roomKind !== "dm" && (mine || !owner)) {
+    // The lobby has no owner, so anyone may give it a picture; every other room
+    // belongs to whoever made it.
+    actions.append(action("Change room picture", () => pickPicture(room)));
+  }
   if (mine && info.kind === "private") {
     actions.append(action("Invite someone", () => invitePrompt()));
   }
@@ -828,7 +957,7 @@ function renderMyInfo(body) {
 
   const actions = document.createElement("div");
   actions.className = "info-actions";
-  actions.append(action("Change profile picture", () => $("pic-file").click()));
+  actions.append(action("Change profile picture", () => pickPicture(null)));
   parts.push(actions);
 
   const wpTitle = document.createElement("div");
@@ -852,7 +981,10 @@ function invitePrompt() {
   if (who && who.trim()) send(`INVITE ${who.trim()} ${room}`);
 }
 
+let lastRoomRows = [];
+
 function renderRooms(rows) {
+  lastRoomRows = rows;
   roomInfo.clear();
   for (const [name, count, kind, owner, shown] of rows) {
     roomInfo.set(name, { count, kind, shown: shown || name,
@@ -869,12 +1001,13 @@ function renderRooms(rows) {
     if (sub) { const s = document.createElement("div"); s.className = "sub"; s.textContent = sub; wrap.append(s); }
     const c = document.createElement("span"); c.className = "count";
     c.textContent = roomInfo.get(name).count;
-    b.append(avatar(text), wrap, c);
+    b.append(avatar(text, false, roomInfo.get(name).kind === "dm" ? null : name), wrap, c);
     b.onclick = () => gotoRoom(name);
     li.append(b); return li;
   };
 
-  const rooms = [...roomInfo.entries()].filter(([, i]) => i.kind !== "dm");
+  const rooms = [...roomInfo.entries()]
+    .filter(([name, i]) => i.kind !== "dm" && inActiveFolder(name));
   $("rooms").replaceChildren(...rooms.map(([name, i]) =>
     entry(name, (i.kind === "private" ? "🔒 " : "") + i.shown,
           i.kind === "private"
@@ -882,7 +1015,8 @@ function renderRooms(rows) {
             : "Public room, anyone can join",
           `${i.count} ${i.count === "1" ? "member" : "members"}`)));
 
-  const dms = [...roomInfo.entries()].filter(([, i]) => i.kind === "dm");
+  const dms = [...roomInfo.entries()]
+    .filter(([name, i]) => i.kind === "dm" && inActiveFolder(name));
   $("dms-section").hidden = dms.length === 0;
   $("dms").replaceChildren(...dms.map(([name, i]) =>
     entry(name, i.shown || "private chat", "Private chat", "private chat")));
@@ -1186,12 +1320,15 @@ function shrink(file) {
   });
 }
 
-async function uploadPicture(file) {
+async function uploadPicture(file, roomWire) {
   try {
     const blob = await shrink(file);
-    const res = await fetch(`/api/avatar?s=${session}`, {
+    const query = roomWire ? `s=${session}&room=${encodeURIComponent(roomWire)}`
+                           : `s=${session}`;
+    const res = await fetch(`/api/avatar?${query}`, {
       method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob,
     });
+    if (res.status === 403) throw new Error("only the room's owner can set its picture");
     if (!res.ok) throw new Error(`the gateway refused it (${res.status})`);
     picVersion++;                 // so browsers fetch the new one rather than the cached one
     await refreshPictures();
@@ -1200,13 +1337,258 @@ async function uploadPicture(file) {
   }
 }
 
+// Which picture the file dialog is currently setting: a room's, or your own.
+let pictureTarget = null;
+
+function pickPicture(roomWire) {
+  pictureTarget = roomWire || null;
+  $("pic-file").click();
+}
+
 $("pic-file").onchange = () => {
   const file = $("pic-file").files[0];
-  if (file) uploadPicture(file);
+  if (file) uploadPicture(file, pictureTarget);
+  pictureTarget = null;
   $("pic-file").value = "";       // so picking the same file again still fires
 };
 
 restoreWallpaper();
+
+// ---- folders, the rail and the menu ----------------------------------------
+// A folder is a name and a set of wire names. It is a view of your own chat list,
+// kept in your browser: the server knows nothing about it and nobody else sees it.
+
+const FOLDER_KEY = "cs475-folders";
+const THEME_KEY = "cs475-theme";
+let folders = [];          // [{name, rooms: [wire, ...]}]
+let activeFolder = null;   // null means "All chats"
+
+function loadFolders() {
+  try {
+    const raw = localStorage.getItem(FOLDER_KEY);
+    folders = raw ? JSON.parse(raw) : [];
+  } catch (e) { folders = []; }
+  if (!Array.isArray(folders)) folders = [];
+}
+
+function saveFolders() {
+  try { localStorage.setItem(FOLDER_KEY, JSON.stringify(folders)); } catch (e) { /* ignore */ }
+}
+
+function folderOf(name) {
+  return folders.find((f) => f.name === name) || null;
+}
+
+function inActiveFolder(wire) {
+  if (!activeFolder) return true;
+  const f = folderOf(activeFolder);
+  return !f || f.rooms.includes(wire);
+}
+
+function renderRail() {
+  const rail = $("rail");
+  const items = [];
+
+  const burger = railButton("☰", "", () => toggleMenu());
+  burger.id = "menu-btn";
+  burger.title = "Menu";
+  items.push(burger, document.createElement("hr"));
+
+  items.push(railButton("💬", "All chats", () => { activeFolder = null; refreshLists(); },
+                        activeFolder === null));
+  for (const f of folders) {
+    items.push(railButton("📁", f.name, () => { activeFolder = f.name; refreshLists(); },
+                          activeFolder === f.name));
+  }
+  items.push(railButton("⚙", "Edit", () => openFolders()));
+  rail.replaceChildren(...items);
+}
+
+function railButton(glyph, label, onclick, current) {
+  const b = document.createElement("button");
+  b.type = "button";
+  const g = document.createElement("span");
+  g.className = "glyph"; g.textContent = glyph;
+  b.append(g);
+  if (label) {
+    const t = document.createElement("span");
+    t.className = "tab-label"; t.textContent = label;
+    b.append(t);
+  }
+  if (current) b.classList.add("current");
+  b.onclick = onclick;
+  return b;
+}
+
+function refreshLists() {
+  renderRail();
+  renderRooms(lastRoomRows);
+}
+
+// ---- the menu --------------------------------------------------------------
+function toggleMenu(force) {
+  const open = force === undefined ? !$("menu").classList.contains("on") : force;
+  $("menu").classList.toggle("on", open);
+  if (open) renderMenu();
+}
+
+function renderMenu() {
+  const head = document.createElement("div");
+  head.className = "menu-head";
+  const who = document.createElement("div");
+  const name = document.createElement("div");
+  name.className = "who-name"; name.textContent = me || "";
+  const id = document.createElement("div");
+  id.className = "who-id"; id.textContent = myUid || "";
+  who.append(name, id);
+  head.append(avatar(me || "?"), who);
+
+  const items = [head];
+  items.push(menuItem("👤", "My profile", () => { toggleMenu(false); openInfo("me"); }));
+  items.push(menuItem("➕", "New room", () => {
+    toggleMenu(false);
+    $("new-room-name").focus();
+  }));
+  items.push(menuItem("📁", "Chat folders", () => { toggleMenu(false); openFolders(); }));
+
+  const night = menuItem("🌙", "Night mode", () => setTheme(currentTheme() === "dark" ? "light" : "dark"));
+  const sw = document.createElement("span");
+  sw.className = "switch" + (currentTheme() === "dark" ? " on" : "");
+  night.append(sw);
+  items.push(night);
+
+  items.push(menuItem("🚪", "Leave the chat", () => { toggleMenu(false); leave(); }));
+  $("menu").replaceChildren(...items);
+}
+
+function menuItem(glyph, label, onclick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  const g = document.createElement("span"); g.textContent = glyph;
+  const t = document.createElement("span"); t.textContent = label;
+  b.append(g, t);
+  b.onclick = onclick;
+  return b;
+}
+
+// ---- night mode ------------------------------------------------------------
+// The page follows the system by default; choosing here pins it for this browser.
+function currentTheme() {
+  const set = document.documentElement.dataset.theme;
+  if (set) return set;
+  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* ignore */ }
+  renderMenu();
+}
+
+function restoreTheme() {
+  let saved = null;
+  try { saved = localStorage.getItem(THEME_KEY); } catch (e) { /* ignore */ }
+  if (saved === "dark" || saved === "light") document.documentElement.dataset.theme = saved;
+}
+
+// ---- the folders dialog ----------------------------------------------------
+function openModal(title, body) {
+  $("modal-title").textContent = title;
+  $("modal-body").replaceChildren(...body);
+  $("modal-back").classList.add("on");
+}
+
+function closeModal() { $("modal-back").classList.remove("on"); }
+
+function openFolders() {
+  const blurb = document.createElement("div");
+  blurb.className = "blurb";
+  blurb.textContent = "Group your rooms and private chats into folders, and switch "
+    + "between them from the bar on the left.";
+
+  const mine = document.createElement("h4");
+  mine.textContent = "My folders";
+
+  const rows = folders.map((f) => {
+    const row = document.createElement("div");
+    row.className = "folder-row";
+    const nameEl = document.createElement("div");
+    nameEl.className = "folder-name"; nameEl.textContent = f.name;
+    const count = document.createElement("span");
+    count.className = "folder-count";
+    count.textContent = f.rooms.length === 1 ? "1 chat" : `${f.rooms.length} chats`;
+    const edit = document.createElement("button");
+    edit.type = "button"; edit.textContent = "Edit"; edit.title = `Choose what is in ${f.name}`;
+    edit.onclick = () => editFolder(f.name);
+    const del = document.createElement("button");
+    del.type = "button"; del.textContent = "🗑"; del.title = `Delete ${f.name}`;
+    del.onclick = () => {
+      folders = folders.filter((x) => x.name !== f.name);
+      if (activeFolder === f.name) activeFolder = null;
+      saveFolders(); refreshLists(); openFolders();
+    };
+    row.append(nameEl, count, edit, del);
+    return row;
+  });
+
+  const add = document.createElement("button");
+  add.type = "button";
+  add.className = "modal-link";
+  add.textContent = "+ Create new folder";
+  add.onclick = () => {
+    const name = prompt("Name this folder:");
+    if (!name || !name.trim()) return;
+    if (folderOf(name.trim())) { alert("You already have a folder with that name."); return; }
+    folders.push({ name: name.trim(), rooms: [] });
+    saveFolders(); refreshLists(); editFolder(name.trim());
+  };
+
+  openModal("Chat Folders", [blurb, mine, ...rows, add]);
+}
+
+function editFolder(name) {
+  const f = folderOf(name);
+  if (!f) return;
+  const blurb = document.createElement("div");
+  blurb.className = "blurb";
+  blurb.textContent = `Tick the chats that belong in ${name}.`;
+
+  const picks = [...roomInfo.entries()].map(([wire, info]) => {
+    const row = document.createElement("label");
+    row.className = "folder-pick";
+    const box = document.createElement("input");
+    box.type = "checkbox"; box.checked = f.rooms.includes(wire);
+    box.onchange = () => {
+      f.rooms = box.checked ? [...new Set([...f.rooms, wire])]
+                            : f.rooms.filter((r) => r !== wire);
+      saveFolders(); refreshLists();
+    };
+    const text = document.createElement("span");
+    text.textContent = info.shown || wire;
+    row.append(box, text);
+    return row;
+  });
+
+  const back = document.createElement("button");
+  back.type = "button"; back.className = "modal-link"; back.textContent = "← All folders";
+  back.onclick = () => openFolders();
+
+  openModal(name, [blurb, ...picks, back]);
+}
+
+$("modal-close").onclick = closeModal;
+$("modal-back").onclick = (e) => { if (e.target === $("modal-back")) closeModal(); };
+document.addEventListener("click", (e) => {
+  // A click anywhere else closes the menu, as a menu should behave.
+  if (!$("menu").contains(e.target) && e.target.closest("#menu-btn") === null) {
+    $("menu").classList.remove("on");
+  }
+});
+
+loadFolders();
+restoreTheme();
+renderRail();
+
 
 // ---- opening and closing the panel -----------------------------------------
 $("open-info").onclick = () => {

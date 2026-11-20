@@ -40,8 +40,18 @@ MAX_AVATAR = 64 * 1024  # bytes; the page shrinks pictures to about 6 KB before 
 # than the 1024-byte line limit, and terminal clients have no use for one. They are
 # held in memory for as long as the gateway runs, keyed by lowercased nickname, and
 # shared by every browser connected to this gateway.
-AVATARS = {}                      # nick.lower() -> (content type, bytes)
+# Keys are "<nick>" for a person and "room:<wire name>" for a room, so one store
+# and one listing serve both.
+AVATARS = {}                      # key -> (content type, bytes)
 AVATAR_LOCK = threading.Lock()
+
+# Learned from the ROOM lines the gateway relays, so it can tell who is allowed to
+# set a room's picture without asking the chat server anything extra.
+ROOM_OWNERS = {}                  # wire name -> owner nickname ("" when it has none)
+
+
+def avatar_key(nick=None, room=None):
+    return f"room:{room.lower()}" if room else (nick or "").lower()
 
 
 class Session:
@@ -63,6 +73,12 @@ class Session:
                 line = reader.readline()
                 if line is None:
                     break
+                if line.startswith("ROOM "):
+                    # "ROOM <name> <count> <kind> <owner> <shown...>"
+                    bits = line.split(" ", 5)
+                    if len(bits) >= 5:
+                        with AVATAR_LOCK:
+                            ROOM_OWNERS[bits[1].lower()] = "" if bits[4] == "-" else bits[4]
                 if line.startswith("WELCOME "):
                     # Remember who this browser is, so an upload can be filed under
                     # their nickname without the page having to claim one.
@@ -165,9 +181,10 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, f.read(), "text/html; charset=utf-8", no_store=True)
 
     def serve_avatar(self, url):
-        nick = parse_qs(url.query).get("nick", [""])[0].lower()
+        query = parse_qs(url.query)
+        key = avatar_key(query.get("nick", [""])[0], query.get("room", [""])[0] or None)
         with AVATAR_LOCK:
-            found = AVATARS.get(nick)
+            found = AVATARS.get(key)
         if not found:
             self.reply(404, b"No picture")
             return
@@ -175,7 +192,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, blob, content_type)
 
     def list_avatars(self):
-        """Which nicknames have a picture, so the page only asks for ones that exist."""
+        """Which keys have a picture, so the page only asks for ones that exist."""
         with AVATAR_LOCK:
             names = sorted(AVATARS)
         self.reply(200, json.dumps(names).encode(), "application/json")
@@ -195,9 +212,18 @@ class Handler(BaseHTTPRequestHandler):
         if length <= 0 or length > MAX_AVATAR:
             self.reply(413, b"Picture too large")
             return
+        room = parse_qs(urlparse(self.path).query).get("room", [""])[0]
+        if room:
+            # A room's picture is the owner's to set. The lobby has no owner, so
+            # anyone in the chat may set that one.
+            with AVATAR_LOCK:
+                owner = ROOM_OWNERS.get(room.lower())
+            if owner and owner.lower() != session.nick.lower():
+                self.reply(403, b"Only the room's owner can set its picture")
+                return
         blob = self.rfile.read(length)
         with AVATAR_LOCK:
-            AVATARS[session.nick.lower()] = (content_type.split(";")[0], blob)
+            AVATARS[avatar_key(session.nick, room or None)] = (content_type.split(";")[0], blob)
         self.reply(204, b"")
 
     def open_session(self):

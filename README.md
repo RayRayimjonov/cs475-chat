@@ -6,11 +6,23 @@ Team: Rakhmatillo Rayimjonov (server), Aden John (client), Alexis Paulin (concur
 
 **Features:** several users at once, nicknames, broadcast and private messages, clean join/leave, and detection of crashed clients. Stretch goals: **chat rooms**, **message history for late joiners**, **delivery receipts**, and a **web front end**.
 
-In the browser you can also set a **profile picture** (🙂 in the header) and pick a
-**chat background** (🎨). The background is yours alone and is remembered by your
-browser. Profile pictures are held by `webchat.py`, not by the chat protocol, so they
-are shared between browser users and disappear when the gateway restarts; terminal
-clients are unaffected by either.
+### In the browser
+
+The bar on the far left holds the menu, an **All chats** tab, your **folders**, and
+**Edit** for managing them. The menu has your profile, a shortcut for making a room,
+the folders dialog and **night mode**. Clicking the top bar of a chat opens its
+details: a room lists its members, a private chat shows who you are talking to, and
+your own entry has your picture and the **wallpaper** chooser.
+
+What lives where matters for the demo:
+
+- **Folders, wallpaper and night mode** are yours alone. They are kept in your own
+  browser, are sent nowhere, and nobody else sees them.
+- **Profile and room pictures** are held by `webchat.py`, not by the chat protocol: a
+  picture is far larger than the 1024-byte line limit, and a terminal client has no
+  use for one. They are shared between everyone on the gateway and are lost when it
+  restarts. A room's picture may be set by its owner; the lobby has no owner, so
+  anyone may set that one.
 
 ## Files
 
