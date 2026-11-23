@@ -107,8 +107,9 @@ still there.
 A new room is private and invisible to everyone else until you invite someone, and only
 the person who created a room can invite to it or delete it.
 
-In the browser, click a room to switch to it, or a name under **In this room** to open a
-private chat with that person. A room you own shows **Invite** and **Delete room** buttons.
+In the browser, click a room in the list to switch to it. Clicking the top bar opens that
+room's details, which is where its members are: click one to see their profile and start a
+private chat. A room you own also offers **Invite** and **Delete room** there.
 
 Private chats and private rooms are private from other *users*, not from the network: there
 is no password and no encryption, so this belongs on a trusted LAN only. See §10 of

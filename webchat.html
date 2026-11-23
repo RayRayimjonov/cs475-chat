@@ -177,13 +177,7 @@
   aside h2 {
     font-size: 13px; font-weight: 500; color: var(--accent);
     margin: 10px 0 2px; padding: 0 12px;
-    display: flex; align-items: center; justify-content: space-between;
   }
-  aside h2 button {
-    background: none; border: 0; color: var(--accent); font-size: 18px; line-height: 1;
-    padding: 0 4px; cursor: pointer; border-radius: 6px;
-  }
-  aside h2 button:hover { background: var(--hover); }
   aside ul { list-style: none; margin: 0; padding: 0 6px; }
   aside li button {
     width: 100%; text-align: left; background: none; color: var(--text); font-weight: 400;
@@ -446,16 +440,12 @@
       <input id="search" autocomplete="off" placeholder="Search rooms and people">
     </div>
     <section>
-      <h2>Rooms<button id="add-room" title="New room">+</button></h2>
+      <h2>Rooms</h2>
       <ul id="rooms"></ul>
     </section>
     <section id="dms-section" hidden>
       <h2>Private chats</h2>
       <ul id="dms"></ul>
-    </section>
-    <section>
-      <h2>In this room</h2>
-      <ul id="users"></ul>
     </section>
   </aside>
   <main>
@@ -1051,31 +1041,18 @@ function renderSubtitle(count) {
 }
 
 function renderUsers(pairs) {
+  // The members themselves are drawn by the room's details panel; this only keeps
+  // the list the panel reads, and the count under the room's name.
   lastUsers = pairs;
   renderSubtitle(pairs.length);
   refreshPictures();
   if (infoView.mode) renderInfo();
-  $("users").replaceChildren(...pairs.map(([nick, uid]) => {
-    const li = document.createElement("li"), b = document.createElement("button");
-    b.type = "button";
-    const wrap = document.createElement("div"); wrap.className = "row-text";
-    const name = document.createElement("div"); name.className = "row-name";
-    name.textContent = nick + (nick === me ? " (you)" : "");
-    const id = document.createElement("div");
-    id.className = "sub"; id.textContent = uid || "";
-    wrap.append(name, id);
-    b.append(avatar(nick), wrap);
-    b.title = nick === me ? `Your ID is ${uid}` : `Open a private chat with ${nick} (${uid})`;
-    b.onclick = () => openInfo(nick === me ? "me" : "user", nick);
-    li.append(b); return li;
-  }));
-  applyFilter();
 }
 
 // Filtering is applied after every render, because each render rebuilds the lists.
 function applyFilter() {
   const q = ($("search").value || "").trim().toLowerCase();
-  for (const list of ["rooms", "dms", "users"]) {
+  for (const list of ["rooms", "dms"]) {
     const ul = $(list);
     let shown = 0;
     for (const li of ul.querySelectorAll("li")) {
@@ -1229,7 +1206,6 @@ function openNewRoom() {
   name.focus();
 }
 
-$("add-room").onclick = openNewRoom;
 
 // ---- chat wallpaper --------------------------------------------------------
 // A viewer's own choice, kept in their browser. Nothing is sent anywhere and nobody
