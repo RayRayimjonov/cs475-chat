@@ -203,6 +203,11 @@
   /* A picture covers the letter underneath it; if it fails to load, the letter shows. */
   .avatar.has-pic { background-size: cover; background-position: center; color: transparent; }
   #settings-btn { font-size: 15px; line-height: 1; padding: 6px 10px; }
+  #back-btn {
+    background: none; border: 0; color: var(--muted); font-size: 20px; line-height: 1;
+    padding: 4px 8px; cursor: pointer; border-radius: 8px; flex: none;
+  }
+  #back-btn:hover { background: var(--hover); }
 
 
   button.inline {
@@ -393,32 +398,50 @@
     transform: translate(2px, 1px);
   }
 
+  /* Phones get one screen at a time, the way a phone chat app works: the list with
+     its folder rail, or the conversation with a way back. Squeezing both onto 375px
+     left the list a sideways-scrolling strip and the conversation a letterbox. */
+  #back-btn { display: none; }
+
   @media (max-width: 700px) {
-    /* The rail keeps its column; everything else stacks. Without naming all four
-       areas the panel would claim a row of its own and squeeze the conversation. */
     #chat.on,
     #chat.on.info-open {
-      grid-template-columns: 56px 1fr;
-      grid-template-rows: auto 1fr;
-      grid-template-areas: "rail list" "rail main";
+      grid-template-columns: 1fr;
+      grid-template-rows: 1fr;
+      grid-template-areas: "stage";
     }
-    #rail { grid-area: rail; }
-    /* min-width: 0 so the sideways-scrolling list cannot widen the column and push
-       the conversation's own controls off the screen. */
-    aside { grid-area: list; min-width: 0; }
-    main { grid-area: main; min-width: 0; }
-    #chat.on.info-open #info {
-      grid-area: main; border-left: 0;
-    }
+
+    /* conversation: the list and rail step aside entirely */
+    #rail, aside { display: none; }
+    main { grid-area: stage; min-width: 0; }
     #chat.on.info-open main { display: none; }
-    #rail button { width: 48px; padding: 6px 2px; font-size: 10px; }
-    #rail button .glyph { font-size: 17px; }
-    aside { border-right: 0; border-bottom: 1px solid var(--border); flex-direction: row;
-            gap: 16px; padding: 10px 8px; max-height: 150px; overflow-x: auto; }
-    aside section { flex: 1; min-width: 160px; }
+    #chat.on.info-open #info { grid-area: stage; display: flex; border-left: 0; }
+    #back-btn { display: block; }
+
+    /* list: the rail keeps a narrow column beside it */
+    #chat.on.show-list {
+      grid-template-columns: 64px 1fr;
+      grid-template-areas: "rail list";
+    }
+    #chat.on.show-list #rail { display: flex; grid-area: rail; }
+    #chat.on.show-list aside {
+      display: flex; grid-area: list; min-width: 0;
+      border-right: 0; flex-direction: column; max-height: none; overflow-y: auto;
+    }
+    #chat.on.show-list main,
+    #chat.on.show-list #info { display: none; }
+
+    #rail button { width: 56px; padding: 7px 2px; font-size: 10px; }
+    #rail button .glyph { font-size: 18px; }
+    aside li button { padding: 10px 8px; }      /* easier to hit with a thumb */
+    #search { padding: 10px 14px; }
     header, #log, #compose { padding-left: 12px; padding-right: 12px; }
+    header { gap: 8px; }
     .bubble { max-width: 85%; }
+    #menu { width: calc(100vw - 24px); left: 12px; }
+    #info { border-left: 0; }
   }
+
 </style>
 </head>
 <body>
@@ -450,6 +473,7 @@
   </aside>
   <main>
     <header>
+      <button id="back-btn" title="Back to your chats">←</button>
       <div class="avatar hdr" id="room-avatar"></div>
       <button class="title-block" id="open-info" title="Room details">
         <h1 id="room-title">lobby</h1>
@@ -568,6 +592,7 @@ function handleLine(line) {
       registered = true;
       $("login").style.display = "none";
       $("chat").classList.add("on");
+      if (onPhone()) showChatList(true);
       // Who you are now lives in the settings panel behind the gear.
       $("settings-btn").title = `You are ${me} ${myUid} — your profile and settings`;
       $("text").focus();
@@ -588,6 +613,7 @@ function handleLine(line) {
       addLine("divider", `— you are now in ${roomTitle(room, roomKind, roomLabel)} —`);
       renderRoomControls();
       renderHeaderAvatar();
+      enteredRoom();
       send("WHO"); send("ROOMS");
       break;
     }
@@ -856,6 +882,9 @@ let infoView = { mode: null, nick: null };
 
 function openInfo(mode, nick) {
   infoView = { mode, nick: nick || null };
+  // On a phone the panel takes the whole screen, so the list has to step aside or
+  // its rules would keep the panel hidden.
+  if (onPhone()) showChatList(false);
   $("chat").classList.add("info-open");
   renderInfo();
 }
@@ -1089,9 +1118,13 @@ const HELP = "Commands: /dm <nick|@id>, /join <room>, /new <room> [public], " +
 function gotoRoom(nameOrShown) {
   const text = nameOrShown.trim();
   if (!text) return;
-  // Asking for the room you are already in is not a join: there is nothing to do.
+  // Asking for the room you are already in is not a join, so nothing is sent. On a
+  // phone the tap still means "open this chat", which is a move between screens.
   const here = roomInfo.get(room);
-  if (text === room || (here && text.toLowerCase() === here.shown.toLowerCase())) return;
+  if (text === room || (here && text.toLowerCase() === here.shown.toLowerCase())) {
+    showChatList(false);
+    return;
+  }
   send(`JOIN ${text}`);
 }
 
@@ -1384,6 +1417,23 @@ $("pic-file").onchange = () => {
   pictureTarget = null;
   $("pic-file").value = "";       // so picking the same file again still fires
 };
+
+// ---- phones: one screen at a time ------------------------------------------
+const NARROW = "(max-width: 700px)";
+
+function onPhone() { return matchMedia(NARROW).matches; }
+
+function showChatList(show) {
+  $("chat").classList.toggle("show-list", show);
+  if (!show) $("text").focus();
+}
+
+$("back-btn").onclick = () => { closeInfo(); showChatList(true); };
+
+// Entering a room is the moment to leave the list behind.
+function enteredRoom() {
+  if (onPhone()) showChatList(false);
+}
 
 restoreWallpaper();
 
