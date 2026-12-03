@@ -434,6 +434,9 @@
     #chat.on.show-list main,
     #chat.on.show-list #info { display: none; }
 
+    /* iOS zooms the page when a focused field's text is under 16px, which looks
+       like the whole layout resizing as soon as you start typing. */
+    input, select, textarea { font-size: 16px; }
     #rail button { width: 56px; padding: 7px 2px; font-size: 10px; }
     #rail button .glyph { font-size: 18px; }
     aside li button { padding: 10px 8px; }      /* easier to hit with a thumb */

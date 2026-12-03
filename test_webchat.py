@@ -5,6 +5,7 @@ import json
 import shutil
 import tempfile
 import threading
+import time
 import unittest
 
 import protocol as P
@@ -85,6 +86,19 @@ def wait_for(client, matches, limit=40):
         if matches(line):
             return line
     raise AssertionError("expected line never arrived")
+
+
+def reattach(port, session_id):
+    """Open a new event stream on a session whose last one dropped, the way a
+    browser's own EventSession retry does."""
+    s = WebSession.__new__(WebSession)
+    s.port = port
+    s.id = session_id
+    s.stream = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    s.stream.request("GET", f"/api/events?s={session_id}")
+    s.events = s.stream.getresponse()
+    assert s.events.status == 200, s.events.status
+    return s
 
 
 class GatewayTests(unittest.TestCase):
@@ -174,17 +188,25 @@ class GatewayTests(unittest.TestCase):
         w.send("QUIT")  # what the page's pagehide beacon sends
         self.assertEqual(t.recv(), "NOTICE webby has left the chat")
 
-    def test_closed_tab_without_quit_disconnects_quickly(self):
-        t = TestClient(self.chat.port)
-        self.addCleanup(t.close)
-        t.hello("term")
-        t.recv()
-        w = self.web("webby")
-        self.assertEqual(t.recv(), "NOTICE webby has joined the chat")
-        w.events.close()  # like a tab killed before it could send QUIT
-        w.stream.close()
-        t.sock.settimeout(4)  # the gateway checks about once a second
-        self.assertEqual(t.recv(), "NOTICE webby has disconnected")
+    def test_a_tab_killed_without_quit_eventually_disconnects(self):
+        """A tab closed properly sends QUIT on pagehide and leaves at once. One that
+        dies without it is held for the reattach grace first, in case it was only a
+        phone locking its screen, and is dropped when that passes."""
+        original = webchat.REATTACH_GRACE
+        webchat.REATTACH_GRACE = 0.5
+        try:
+            t = TestClient(self.chat.port)
+            self.addCleanup(t.close)
+            t.hello("term")
+            t.recv()
+            w = self.web("webby")
+            self.assertEqual(t.recv(), "NOTICE webby has joined the chat")
+            w.events.close()  # like a tab killed before it could send QUIT
+            w.stream.close()
+            t.sock.settimeout(6)  # the gateway checks about once a second
+            self.assertEqual(t.recv(), "NOTICE webby has disconnected")
+        finally:
+            webchat.REATTACH_GRACE = original
 
     def test_unknown_session(self):
         w = self.web()
@@ -301,6 +323,45 @@ class GatewayTests(unittest.TestCase):
         status, _ = w.request("POST", f"/api/avatar?s={w.id}", b"x" * (64 * 1024 + 1),
                               headers={"Content-Type": "image/png"})
         self.assertEqual(status, 413)
+
+    def test_a_dropped_stream_can_be_picked_up_again(self):
+        """A phone that locks its screen loses the event stream. It must not lose its
+        place in the room with it, and must get what was said meanwhile."""
+        w = self.web("pocket")
+        t = TestClient(self.chat.port)
+        t.welcome("desk")
+        wait_for(w, lambda line: line.startswith("NOTICE desk has joined"))
+
+        w.stream.close()                      # the screen goes off
+        time.sleep(1.5)                       # the gateway polls once a second
+
+        t.send("MSG", "said while the phone was away")
+        time.sleep(0.4)
+
+        back = reattach(self.port, w.id)      # the same session, picked up again
+        line = wait_for(back, lambda l: l.startswith("MSG "))
+        self.assertEqual(strip_msg_id(line), "MSG desk said while the phone was away")
+
+        # and the room never saw it leave
+        t.send("WHO")
+        users = wait_for(t, lambda l: l.startswith("USERS "))
+        self.assertIn("pocket", users)
+
+    def test_a_stream_that_stays_gone_leaves_the_room(self):
+        """Once the grace period passes, it is a real departure."""
+        original = webchat.REATTACH_GRACE
+        webchat.REATTACH_GRACE = 0.5
+        try:
+            w = self.web("fleeting")
+            t = TestClient(self.chat.port)
+            t.welcome("witness")
+            wait_for(t, lambda line: line.startswith("JOINED "))
+            wait_for(w, lambda line: line.startswith("NOTICE witness has joined"))
+            w.stream.close()
+            self.assertEqual(wait_for(t, lambda l: l.startswith("NOTICE fleeting")),
+                             "NOTICE fleeting has disconnected")
+        finally:
+            webchat.REATTACH_GRACE = original
 
     def test_chat_server_down(self):
         self.chat.shutdown()

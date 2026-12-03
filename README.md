@@ -22,6 +22,10 @@ What lives where matters for the demo:
   send. A photo wallpaper is a file in `wallpapers/`, served by the gateway, with a
   translucent layer over it that lightens or darkens by theme so the bubbles stay
   readable.
+- **A phone that locks its screen** loses the browser's event stream, which used to
+  take it out of the room. The gateway now holds the session for 45 seconds so the
+  browser can pick it up again, and delivers whatever was said meanwhile. Closing a
+  tab still leaves at once, because the page sends `QUIT` as it goes.
 - **Profile and room pictures** are held by `webchat.py`, not by the chat protocol: a
   picture is far larger than the 1024-byte line limit, and a terminal client has no
   use for one. They are shared between everyone on the gateway and are written to

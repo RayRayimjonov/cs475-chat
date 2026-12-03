@@ -37,6 +37,12 @@ AVATAR_DIR = os.path.join(HERE, "avatars")
 WALLPAPER_DIR = os.path.join(HERE, "wallpapers")
 KEEPALIVE = 10        # seconds between SSE pings, so idle proxies keep the stream open
 ATTACH_TIMEOUT = 20   # seconds a session may wait for the browser to open /api/events
+# How long a session is held after its event stream drops, so the browser can pick it
+# up again. A phone loses the stream whenever it locks its screen or changes network;
+# without this it leaves the room every time and comes back having missed whatever was
+# said. Lines carry on queueing meanwhile and are delivered on reattachment.
+REATTACH_GRACE = 45
+MAX_QUEUED_LINES = 500  # a session nobody collects cannot grow without bound
 MAX_AVATAR = 64 * 1024  # bytes; the page shrinks pictures to about 6 KB before sending
 
 # Profile pictures live here rather than in the chat protocol: a picture is far larger
@@ -108,6 +114,7 @@ class Session:
     def __init__(self, sock):
         self.id = secrets.token_urlsafe(16)
         self.nick = None          # filled in from the server's WELCOME line
+        self.detached = False     # its stream dropped; it may yet come back
         self.sock = sock
         self.lines = queue.Queue()  # lines from the chat server, waiting for the browser
         self.attached = False
@@ -133,7 +140,8 @@ class Session:
                     parts = line.split(" ")
                     if len(parts) > 1:
                         self.nick = parts[1]
-                self.lines.put(line)
+                if self.lines.qsize() < MAX_QUEUED_LINES:
+                    self.lines.put(line)
         except (OSError, ValueError):
             pass
         self.lines.put(None)  # tells the event stream the chat server hung up
@@ -177,6 +185,16 @@ class Gateway(ThreadingHTTPServer):
         with self.lock:
             self.sessions.pop(session.id, None)
         session.close()
+
+    def detach_session(self, session):
+        """Its stream ended. Keep the chat connection for a while in case the same
+        browser comes back; drop it for good if it does not."""
+        session.detached = True
+        threading.Timer(REATTACH_GRACE, self._reap_if_still_detached, [session]).start()
+
+    def _reap_if_still_detached(self, session):
+        if session.detached:
+            self.drop_session(session)
 
     def _reap_if_unattached(self, session):
         if not session.attached:
@@ -330,10 +348,13 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(204, b"")
 
     def stream_events(self, session):
-        if session is None or session.attached:
+        # A session already streaming elsewhere is not available; one whose stream
+        # dropped is, which is what makes picking it up again work.
+        if session is None or (session.attached and not session.detached):
             self.reply(404, b"No such session")
             return
         session.attached = True
+        session.detached = False
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
         self.send_header("Cache-Control", "no-cache")
@@ -367,8 +388,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.flush()
             except OSError:
                 pass
-            # Closing the TCP connection makes the chat server announce the departure.
-            self.server.drop_session(session)
+            # Hold the session briefly rather than closing it. Dropping it here is
+            # what makes the chat server announce a departure, and a phone that
+            # merely locked its screen has not left.
+            self.server.detach_session(session)
             self.close_connection = True
 
     def write_chunk(self, payload):
