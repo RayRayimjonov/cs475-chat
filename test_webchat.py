@@ -2,12 +2,15 @@
 
 import http.client
 import json
+import shutil
+import tempfile
 import threading
 import unittest
 
 import protocol as P
 from server import ChatServer
 from test_server import TestClient
+import webchat
 from webchat import Gateway
 
 
@@ -86,6 +89,13 @@ def wait_for(client, matches, limit=40):
 
 class GatewayTests(unittest.TestCase):
     def setUp(self):
+        # Pictures are written to disk now, so point the gateway at a throwaway
+        # folder and start from an empty store rather than the project's own.
+        self.avatar_dir = tempfile.mkdtemp(prefix="cs475-avatars-")
+        self._real_dir = webchat.AVATAR_DIR
+        webchat.AVATAR_DIR = self.avatar_dir
+        self._real_avatars = dict(webchat.AVATARS)
+        webchat.AVATARS.clear()
         self.chat = ChatServer("127.0.0.1", 0, log=lambda *a: None)
         self.chat.start()
         threading.Thread(target=self.chat.serve_forever, daemon=True).start()
@@ -95,6 +105,10 @@ class GatewayTests(unittest.TestCase):
         self.open = []
 
     def tearDown(self):
+        webchat.AVATAR_DIR = self._real_dir
+        webchat.AVATARS.clear()
+        webchat.AVATARS.update(self._real_avatars)
+        shutil.rmtree(self.avatar_dir, ignore_errors=True)
         for s in self.open:
             s.close()
         self.gw.shutdown()
@@ -107,7 +121,7 @@ class GatewayTests(unittest.TestCase):
         if nick:
             self.assertEqual(s.send(f"HELLO {nick}"), 204)
             self.assertTrue(s.recv().startswith(f"WELCOME {nick} "))
-            self.assertEqual(s.recv(), f"JOINED {P.LOBBY} {P.KIND_PUBLIC} {P.LOBBY}")
+            self.assertEqual(s.recv(), f"JOINED {P.LOBBY} {P.KIND_PUBLIC} {P.LOBBY_TITLE}")
         return s
 
     def test_serves_page(self):
@@ -134,7 +148,7 @@ class GatewayTests(unittest.TestCase):
         self.assertTrue(joined.startswith("JOINED dm-"), joined)
         self.assertEqual(joined.split(" ")[2:], [P.KIND_DM, "webby"])
         # The lobby is told term left, but not that it was for a private chat.
-        self.assertEqual(w.recv_reply_skipping_receipts(), "NOTICE term left lobby")
+        self.assertEqual(w.recv_reply_skipping_receipts(), f"NOTICE term left {P.LOBBY_TITLE}")
 
     def test_nick_error_then_retry_same_session(self):
         self.web("taken")
@@ -203,17 +217,40 @@ class GatewayTests(unittest.TestCase):
     def test_room_picture_round_trip(self):
         """A room's picture is stored under its own key, beside the people's."""
         w = self.web("decorator")
+        w.send("CREATE public Gallery")
+        wait_for(w, lambda line: line.startswith("JOINED "))
         pic = bytes.fromhex("89504e470d0a1a0a") + b"room picture" * 4
-        status, _ = w.request("POST", f"/api/avatar?s={w.id}&room=lobby", pic,
+        status, _ = w.request("POST", f"/api/avatar?s={w.id}&room=gallery", pic,
                               headers={"Content-Type": "image/png"})
         self.assertEqual(status, 204)
 
         status, body = w.request("GET", "/api/avatars")
-        self.assertIn("room:lobby", json.loads(body))
+        self.assertIn("room:gallery", json.loads(body))
         self.assertNotIn("decorator", json.loads(body))
 
-        status, body = w.request("GET", "/api/avatar?room=lobby")
+        status, body = w.request("GET", "/api/avatar?room=gallery")
         self.assertEqual((status, body), (200, pic))
+
+    def test_a_picture_survives_a_restart(self):
+        """It is written to disk, so a gateway starting fresh still serves it."""
+        w = self.web("keeper")
+        pic = bytes.fromhex("89504e470d0a1a0a") + b"keep me" * 8
+        status, _ = w.request("POST", f"/api/avatar?s={w.id}", pic,
+                              headers={"Content-Type": "image/png"})
+        self.assertEqual(status, 204)
+
+        # whatever a new run would find on disk, with nothing kept in memory
+        webchat.AVATARS.clear()
+        webchat.load_avatars()
+        self.assertEqual(webchat.AVATARS["keeper"], ("image/png", pic))
+
+    def test_the_lobby_picture_cannot_be_changed(self):
+        """It belongs to the room, not to whoever happens to be in it."""
+        w = self.web("meddler")
+        pic = bytes.fromhex("89504e470d0a1a0a") + b"mine now" * 4
+        status, _ = w.request("POST", f"/api/avatar?s={w.id}&room={P.LOBBY}", pic,
+                              headers={"Content-Type": "image/png"})
+        self.assertEqual(status, 403)
 
     def test_only_the_owner_may_set_a_room_picture(self):
         """The lobby has no owner so anyone may dress it, but a room someone made

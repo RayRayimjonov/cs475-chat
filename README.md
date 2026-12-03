@@ -20,9 +20,12 @@ What lives where matters for the demo:
   browser, are sent nowhere, and nobody else sees them.
 - **Profile and room pictures** are held by `webchat.py`, not by the chat protocol: a
   picture is far larger than the 1024-byte line limit, and a terminal client has no
-  use for one. They are shared between everyone on the gateway and are lost when it
-  restarts. A room's picture may be set by its owner; the lobby has no owner, so
-  anyone may set that one.
+  use for one. They are shared between everyone on the gateway and are written to
+  `avatars/`, so they survive a restart. A room's picture may be set by its owner.
+  The starting room is a fixed exception: it is called **Zhang's room**, its picture
+  ships with the project in `avatars/`, and the gateway refuses any attempt to change
+  it. `LOCKED_AVATARS` in `webchat.py` is the list, and `LOBBY_TITLE` in
+  `protocol.py` is the name.
 
 ## Files
 

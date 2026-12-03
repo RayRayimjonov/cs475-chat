@@ -695,10 +695,16 @@ const AVATAR_COLOURS = ["#e17076", "#7bc862", "#e5ca77", "#65aadd",
 // Nicknames the gateway holds a picture for, and a counter used to bust the browser
 // cache after someone changes theirs.
 let withPictures = new Set();
+let lockedPictures = new Set();
 let picVersion = 0;
 
 async function refreshPictures() {
   try {
+    if (!lockedPictures.size) {
+      // Which pictures are fixed never changes while the gateway runs, so ask once.
+      const locked = await fetch("/api/locked");
+      if (locked.ok) lockedPictures = new Set(await locked.json());
+    }
     const res = await fetch("/api/avatars");
     if (!res.ok) return;
     withPictures = new Set(await res.json());
@@ -909,7 +915,8 @@ function renderRoomInfo(body) {
 
   const actions = document.createElement("div");
   actions.className = "info-actions";
-  if (roomKind !== "dm" && (mine || !owner)) {
+  const fixed = lockedPictures.has(`room:${(room || "").toLowerCase()}`);
+  if (roomKind !== "dm" && !fixed && (mine || !owner)) {
     // The lobby has no owner, so anyone may give it a picture; every other room
     // belongs to whoever made it.
     actions.append(action("Change room picture", () => pickPicture(room)));
@@ -1353,7 +1360,8 @@ async function uploadPicture(file, roomWire) {
     const res = await fetch(`/api/avatar?${query}`, {
       method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob,
     });
-    if (res.status === 403) throw new Error("only the room's owner can set its picture");
+    // 403 covers more than one rule now, so report whichever reason came back.
+    if (res.status === 403) throw new Error((await res.text()).toLowerCase());
     if (!res.ok) throw new Error(`the gateway refused it (${res.status})`);
     picVersion++;                 // so browsers fetch the new one rather than the cached one
     await refreshPictures();

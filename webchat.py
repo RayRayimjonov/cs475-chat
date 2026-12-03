@@ -31,7 +31,9 @@ from urllib.parse import parse_qs, urlparse
 
 import protocol as P
 
-PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "webchat.html")
+HERE = os.path.dirname(os.path.abspath(__file__))
+PAGE = os.path.join(HERE, "webchat.html")
+AVATAR_DIR = os.path.join(HERE, "avatars")
 KEEPALIVE = 10        # seconds between SSE pings, so idle proxies keep the stream open
 ATTACH_TIMEOUT = 20   # seconds a session may wait for the browser to open /api/events
 MAX_AVATAR = 64 * 1024  # bytes; the page shrinks pictures to about 6 KB before sending
@@ -52,6 +54,51 @@ ROOM_OWNERS = {}                  # wire name -> owner nickname ("" when it has 
 
 def avatar_key(nick=None, room=None):
     return f"room:{room.lower()}" if room else (nick or "").lower()
+
+
+# Pictures nobody may change through the gateway. The lobby's belongs to the room
+# itself rather than to whoever happens to be in it.
+LOCKED_AVATARS = {avatar_key(room=P.LOBBY)}
+
+# A key may contain a colon, which a Windows filename may not, so it is spelled with
+# two underscores on disk: "room:lobby" <-> "room__lobby.webp".
+SUFFIXES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
+            "image/gif": ".gif"}
+TYPES = {suffix: kind for kind, suffix in SUFFIXES.items()}
+
+
+def avatar_path(key, content_type):
+    return os.path.join(AVATAR_DIR, key.replace(":", "__") + SUFFIXES.get(content_type, ".img"))
+
+
+def load_avatars():
+    """Read whatever previous runs left behind, so a picture outlives the gateway."""
+    if not os.path.isdir(AVATAR_DIR):
+        return
+    for name in sorted(os.listdir(AVATAR_DIR)):
+        stem, _, suffix = name.rpartition(".")
+        if not stem:
+            continue
+        try:
+            with open(os.path.join(AVATAR_DIR, name), "rb") as f:
+                blob = f.read()
+        except OSError:
+            continue
+        AVATARS[stem.replace("__", ":")] = (TYPES.get("." + suffix, "image/jpeg"), blob)
+
+
+def save_avatar(key, content_type, blob):
+    """Write it out as well as holding it, so the next run still has it. A failure
+    here only costs persistence, so it must not take the upload down with it."""
+    try:
+        os.makedirs(AVATAR_DIR, exist_ok=True)
+        for stale in os.listdir(AVATAR_DIR):          # the format may have changed
+            if stale.rpartition(".")[0] == key.replace(":", "__"):
+                os.remove(os.path.join(AVATAR_DIR, stale))
+        with open(avatar_path(key, content_type), "wb") as f:
+            f.write(blob)
+    except OSError as e:
+        print(f"could not save {key}'s picture: {e}", flush=True)
 
 
 class Session:
@@ -157,6 +204,8 @@ class Handler(BaseHTTPRequestHandler):
             self.serve_avatar(url)
         elif url.path == "/api/avatars":
             self.list_avatars()
+        elif url.path == "/api/locked":
+            self.list_locked()
         else:
             self.reply(404, b"Not found")
 
@@ -197,6 +246,11 @@ class Handler(BaseHTTPRequestHandler):
             names = sorted(AVATARS)
         self.reply(200, json.dumps(names).encode(), "application/json")
 
+    def list_locked(self):
+        """Pictures the gateway will not let anyone change, so the page can leave the
+        button out rather than offer something that always fails."""
+        self.reply(200, json.dumps(sorted(LOCKED_AVATARS)).encode(), "application/json")
+
     def store_avatar(self, session):
         if session is None:
             self.reply(404, b"No such session")
@@ -213,6 +267,9 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(413, b"Picture too large")
             return
         room = parse_qs(urlparse(self.path).query).get("room", [""])[0]
+        if avatar_key(session.nick, room or None) in LOCKED_AVATARS:
+            self.reply(403, b"That picture is fixed and cannot be changed")
+            return
         if room:
             # A room's picture is the owner's to set. The lobby has no owner, so
             # anyone in the chat may set that one.
@@ -222,8 +279,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(403, b"Only the room's owner can set its picture")
                 return
         blob = self.rfile.read(length)
+        key = avatar_key(session.nick, room or None)
+        kind = content_type.split(";")[0]
         with AVATAR_LOCK:
-            AVATARS[avatar_key(session.nick, room or None)] = (content_type.split(";")[0], blob)
+            AVATARS[key] = (kind, blob)
+            save_avatar(key, kind, blob)
         self.reply(204, b"")
 
     def open_session(self):
@@ -349,6 +409,7 @@ def main():
     ap.add_argument("--chat-port", type=int, default=5050)
     args = ap.parse_args()
 
+    load_avatars()
     gateway = Gateway((args.host, args.port), args.chat_host, args.chat_port)
     print(f"Web chat on http://localhost:{args.port}/ -> chat server "
           f"{args.chat_host}:{args.chat_port}", flush=True)

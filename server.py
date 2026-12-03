@@ -182,7 +182,7 @@ class ChatServer:
         self.clients = {}         # lowercased nick -> Client, online users only
         self.users = {}           # lowercased nick -> User, kept after they disconnect
         self.by_uid = {}          # uid -> User
-        self.rooms = {P.LOBBY: Room(P.LOBBY, P.KIND_PUBLIC)}
+        self.rooms = {P.LOBBY: Room(P.LOBBY, P.KIND_PUBLIC, title=P.LOBBY_TITLE)}
         self.dms = {}             # frozenset({uid, uid}) -> room name
         self.listener = None
         self.running = False

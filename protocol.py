@@ -16,6 +16,7 @@ MAX_TITLE = 48   # longest human room title
 UID_RE = re.compile(r"^@[0-9a-f]{6}$")  # user IDs: "@" is not legal in a nickname,
 UID_HEX = 6                             # so an ID can never be mistaken for one
 LOBBY = "lobby"  # every client starts here
+LOBBY_TITLE = "Zhang's room"  # what the lobby is called on screen
 HISTORY_SIZE = 20  # messages replayed to someone entering a room
 PENDING_SIZE = 200  # per room: messages still waiting to be acknowledged (see SEEN)
 

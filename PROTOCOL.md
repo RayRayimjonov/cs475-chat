@@ -100,7 +100,7 @@ two once everyone expected has displayed it.
 C: HELLO alice
 S: WELCOME alice @4f2a91             (to alice: her nickname and her user ID)
 S: NOTICE alice has joined the chat  (to every other user, in every room)
-S: JOINED lobby public lobby        (to alice: everyone starts in lobby)
+S: JOINED lobby public Zhang's room (to alice: everyone starts in the lobby)
 S: HISTORY 14:02 bob hi all          (to alice: up to 20 recent lobby messages)
 ```
 After `ERROR 432` or `ERROR 433`, the client is still connected and can send `HELLO` again.
@@ -117,7 +117,7 @@ A private chat is **a room**, not a separate kind of message. `DM` moves you int
 room you share with one other person, creating it the first time:
 ```
 C(alice): DM @7c1f20
-S:        NOTICE alice left lobby                  (to the users still in lobby)
+S:        NOTICE alice left Zhang's room           (to the users still there)
 S:        JOINED dm-4f2a91 dm bob                   (to alice)
 S:        HISTORY ...                               (to alice: what you two said before)
 ```
@@ -137,7 +137,7 @@ A private chat has no owner, so no one can delete it.
 ### Changing rooms
 ```
 C(alice): JOIN games
-S:        NOTICE alice left lobby for games   (to the users still in lobby)
+S:        NOTICE alice left Zhang's room for games   (to the users still there)
 S:        NOTICE alice has joined games        (to the users already in games)
 S:        JOINED games private games           (to alice)
 S:        HISTORY ...                           (to alice: games history)
@@ -172,7 +172,10 @@ Every room is either **public** or **private**, and the person who creates it ch
   listed only for its owner and the people invited to it, and only they may `JOIN`.
   Everyone else gets `ERROR 403`, and the room does not appear in their `ROOMS` at all.
 
-`lobby` is public, has no owner, and always exists.
+`lobby` is public, has no owner, and always exists. It is the one room with a
+title fixed in the code rather than typed by a user: `LOBBY_TITLE` in
+`protocol.py`, shown as `Zhang's room`. Its wire name is still `lobby`, which is
+what commands and every other message use.
 
 ### Inviting someone
 ```

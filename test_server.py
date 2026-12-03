@@ -80,7 +80,7 @@ class ServerTestCase(unittest.TestCase):
         self.clients.append(c)
         if nick:
             c.welcome(nick)
-            self.assertEqual(c.recv(), f"JOINED {P.LOBBY} {P.KIND_PUBLIC} {P.LOBBY}")
+            self.assertEqual(c.recv(), f"JOINED {P.LOBBY} {P.KIND_PUBLIC} {P.LOBBY_TITLE}")
         return c
 
     def rooms_of(self, c):
@@ -182,7 +182,7 @@ class MessagingTests(ServerTestCase):
         # Back in the lobby, the next thing carol hears from alice is the public
         # message: the private one never reached her at all.
         a.send("JOIN", P.LOBBY)
-        self.assertEqual(a.recv(), f"JOINED {P.LOBBY} {P.KIND_PUBLIC} {P.LOBBY}")
+        self.assertEqual(a.recv(), f"JOINED {P.LOBBY} {P.KIND_PUBLIC} {P.LOBBY_TITLE}")
         a.send("MSG", "public")
         self.assertEqual(strip_msg_id(a.recv()), "MSG alice public")
         self.assertEqual(strip_msg_id(c.recv_reply()), "MSG alice public")
@@ -255,7 +255,7 @@ class RoomTests(ServerTestCase):
     def test_join_same_room(self):
         a = self.connect("alice")
         a.send("JOIN", "lobby")
-        self.assertEqual(a.recv(), "NOTICE You are already in lobby")
+        self.assertEqual(a.recv(), f"NOTICE You are already in {P.LOBBY_TITLE}")
 
     def test_messages_stay_in_room(self):
         a = self.connect("alice")
@@ -263,7 +263,7 @@ class RoomTests(ServerTestCase):
         a.recv()  # bob joined
         b.send("JOIN", "games")
         self.assertEqual(b.recv(), f"JOINED games {P.KIND_PRIVATE} games")
-        self.assertEqual(a.recv(), "NOTICE bob left lobby for games")
+        self.assertEqual(a.recv(), f"NOTICE bob left {P.LOBBY_TITLE} for games")
         a.send("MSG", "lobby only")
         self.assertEqual(strip_msg_id(a.recv()), "MSG alice lobby only")
         b.send("MSG", "games only")
@@ -305,7 +305,7 @@ class RoomTests(ServerTestCase):
         a.send("ROOMS")
         self.assertEqual(self.rooms_of(a),
                          {"games": ("1", P.KIND_PRIVATE, "alice", "games"),
-                          "lobby": ("1", P.KIND_PUBLIC, "-", "lobby")})
+                          "lobby": ("1", P.KIND_PUBLIC, "-", P.LOBBY_TITLE)})
 
     def test_quit_leaves_room(self):
         a = self.connect("alice")
@@ -326,7 +326,7 @@ class HistoryTests(ServerTestCase):
         b = TestClient(self.server.port)
         self.clients.append(b)
         self.assertTrue(b.hello("bob").startswith("WELCOME bob "))
-        self.assertEqual(b.recv(), f"JOINED {P.LOBBY} {P.KIND_PUBLIC} {P.LOBBY}")
+        self.assertEqual(b.recv(), f"JOINED {P.LOBBY} {P.KIND_PUBLIC} {P.LOBBY_TITLE}")
         h1, h2 = b.recv(), b.recv()
         self.assertRegex(h1, r"^HISTORY \d\d:\d\d alice first$")
         self.assertRegex(h2, r"^HISTORY \d\d:\d\d alice second$")
@@ -507,7 +507,7 @@ class RoomNameTests(ServerTestCase):
         a.send("ROOMS")
         listing = self.rooms_of(a)
         self.assertEqual(listing[made][3], self.FANCY)
-        self.assertEqual(listing[P.LOBBY][3], P.LOBBY)
+        self.assertEqual(listing[P.LOBBY][3], P.LOBBY_TITLE)
 
     def test_a_plain_one_word_name_is_not_treated_as_a_title(self):
         a = self.connect("alice")
@@ -617,8 +617,8 @@ class DeleteRoomTests(ServerTestCase):
         a.recv()  # bob joined #club
         a.send("DELROOM", "club")
         self.assertEqual(a.recv(), "NOTICE club was deleted by alice")
-        self.assertEqual(a.recv(), f"JOINED {P.LOBBY} {P.KIND_PUBLIC} {P.LOBBY}")
-        self.assertEqual(b.recv_reply(), f"JOINED {P.LOBBY} {P.KIND_PUBLIC} {P.LOBBY}")
+        self.assertEqual(a.recv(), f"JOINED {P.LOBBY} {P.KIND_PUBLIC} {P.LOBBY_TITLE}")
+        self.assertEqual(b.recv_reply(), f"JOINED {P.LOBBY} {P.KIND_PUBLIC} {P.LOBBY_TITLE}")
 
     def test_deleting_a_room_destroys_its_history(self):
         a = self.connect("alice")
