@@ -271,6 +271,20 @@ class GatewayTests(unittest.TestCase):
                                   pic, headers={"Content-Type": "image/png"})
         self.assertEqual(status, 204)
 
+    def test_wallpaper_is_served(self):
+        """The photo wallpapers that ship with the project come from the gateway."""
+        w = self.web("decorator2")
+        status, body = w.request("GET", "/api/wallpaper?name=office")
+        self.assertEqual(status, 200)
+        self.assertTrue(body.startswith(bytes.fromhex("ffd8ff")), "expected a JPEG")
+
+    def test_wallpaper_name_cannot_escape_the_folder(self):
+        """The name is matched against what is in the folder, never joined onto it."""
+        w = self.web("sneaky2")
+        for name in ("../webchat", "..%2fwebchat", "../../etc/passwd", "nope"):
+            status, _ = w.request("GET", f"/api/wallpaper?name={name}")
+            self.assertEqual(status, 404, name)
+
     def test_avatar_missing_is_404(self):
         w = self.web("nobody")
         status, _ = w.request("GET", "/api/avatar?nick=ghost")

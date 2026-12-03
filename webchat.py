@@ -34,6 +34,7 @@ import protocol as P
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE = os.path.join(HERE, "webchat.html")
 AVATAR_DIR = os.path.join(HERE, "avatars")
+WALLPAPER_DIR = os.path.join(HERE, "wallpapers")
 KEEPALIVE = 10        # seconds between SSE pings, so idle proxies keep the stream open
 ATTACH_TIMEOUT = 20   # seconds a session may wait for the browser to open /api/events
 MAX_AVATAR = 64 * 1024  # bytes; the page shrinks pictures to about 6 KB before sending
@@ -206,6 +207,8 @@ class Handler(BaseHTTPRequestHandler):
             self.list_avatars()
         elif url.path == "/api/locked":
             self.list_locked()
+        elif url.path == "/api/wallpaper":
+            self.serve_wallpaper(url)
         else:
             self.reply(404, b"Not found")
 
@@ -245,6 +248,22 @@ class Handler(BaseHTTPRequestHandler):
         with AVATAR_LOCK:
             names = sorted(AVATARS)
         self.reply(200, json.dumps(names).encode(), "application/json")
+
+    def serve_wallpaper(self, url):
+        """One of the pictures shipped in wallpapers/. The name is matched against
+        what is actually in that folder rather than joined onto a path, so nothing
+        outside it can be asked for."""
+        wanted = parse_qs(url.query).get("name", [""])[0]
+        try:
+            names = os.listdir(WALLPAPER_DIR)
+        except OSError:
+            names = []
+        match = next((n for n in names if n.rpartition(".")[0] == wanted), None)
+        if match is None:
+            self.reply(404, b"No such wallpaper")
+            return
+        with open(os.path.join(WALLPAPER_DIR, match), "rb") as f:
+            self.reply(200, f.read(), TYPES.get("." + match.rpartition(".")[2], "image/jpeg"))
 
     def list_locked(self):
         """Pictures the gateway will not let anyone change, so the page can leave the

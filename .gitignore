@@ -2,3 +2,8 @@ __pycache__/
 *.pyc
 .backup-pre-rooms/
 .claude/
+
+# Pictures people upload at runtime are theirs, not part of the project. The one
+# exception is the starting room's, which ships with it.
+avatars/*
+!avatars/room__lobby.webp

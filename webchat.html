@@ -14,6 +14,7 @@
     --hover: #f4f4f5; --active: #3390ec; --active-text: #ffffff;
     --error: #e53935; --notice-ink: #ffffff; --tick: #4fae4e;
     --rail: #2b333b; --rail-ink: #a9b4bd; --rail-hover: #3a444e; --rail-active: #ffffff;
+    --photo-scrim: to bottom, rgba(255,255,255,.40) 0%, rgba(255,255,255,.74) 100%;
   }
   /* Dark follows the system, unless night mode has been set here: an explicit
      light choice opts out of the media query, and an explicit dark one opts in. */
@@ -27,6 +28,7 @@
       --hover: #202b36; --active: #2b5278; --active-text: #ffffff;
       --error: #ef5350; --notice-ink: #ffffff; --tick: #7fd3ff;
       --rail: #15202b; --rail-ink: #7d8a95; --rail-hover: #202b36; --rail-active: #ffffff;
+      --photo-scrim: to bottom, rgba(10,16,22,.68) 0%, rgba(10,16,22,.46) 100%;
     }
   }
   :root[data-theme="dark"] {
@@ -38,6 +40,7 @@
       --hover: #202b36; --active: #2b5278; --active-text: #ffffff;
       --error: #ef5350; --notice-ink: #ffffff; --tick: #7fd3ff;
       --rail: #15202b; --rail-ink: #7d8a95; --rail-hover: #202b36; --rail-active: #ffffff;
+      --photo-scrim: to bottom, rgba(10,16,22,.68) 0%, rgba(10,16,22,.46) 100%;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
@@ -262,7 +265,7 @@
     overflow-y: auto; padding: 16px 18px;
     background-color: var(--chat-bg);
     background-image: var(--wp-pattern, none), var(--wp-gradient, none);
-    background-size: 150px 150px, cover;
+    background-size: var(--wp-size, 150px 150px), cover;
     background-repeat: repeat, no-repeat;
     background-position: center, center;
     display: flex; flex-direction: column; gap: 2px;
@@ -1306,11 +1309,22 @@ const WALLPAPERS = [
     gradient: "linear-gradient(160deg, #f3f6f8 0%, #dde5ec 100%)" },
   { name: "Night", motif: "dreamy", alpha: 0.13,
     gradient: "linear-gradient(160deg, #27364a 0%, #16202c 55%, #0d141d 100%)" },
+  { name: "The office", photo: "/api/wallpaper?name=office",
+    scrim: "var(--photo-scrim)" },
 ];
 
 const BG_KEY = "cs475-wallpaper";
 
 function layers(paper, patternSize) {
+  if (paper.photo) {
+    // A photograph carries its own detail, so it takes no doodles. The scrim over
+    // it is what keeps the bubbles legible, and it differs by theme.
+    return {
+      pattern: `linear-gradient(${paper.scrim})`,
+      gradient: `url("${paper.photo}")`,
+      size: "cover, cover",
+    };
+  }
   return {
     pattern: tile(MOTIFS[paper.motif], paper.alpha),
     gradient: paper.gradient,
@@ -1327,6 +1341,7 @@ function applyWallpaper(name) {
   const root = document.documentElement.style;
   root.setProperty("--wp-pattern", l.pattern);
   root.setProperty("--wp-gradient", l.gradient);
+  root.setProperty("--wp-size", l.size);
   // The tiles live in the panel, which may not be open; mark whichever exist.
   for (const b of document.querySelectorAll(".wp-tile")) {
     b.classList.toggle("current", b.dataset.bg === paper.name);
@@ -1342,7 +1357,8 @@ function wallpaperGrid() {
     const l = layers(paper, 54);
     b.type = "button"; b.className = "wp-tile"; b.title = paper.name;
     b.dataset.bg = paper.name;
-    b.style.backgroundImage = `${l.pattern}, ${paper.gradient}`;
+    b.style.backgroundImage = `${l.pattern}, ${l.gradient}`;
+    b.style.backgroundSize = l.size;
     if (paper.name === chosenWallpaper) b.classList.add("current");
     b.onclick = () => {
       applyWallpaper(paper.name);

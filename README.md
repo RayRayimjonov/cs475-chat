@@ -17,7 +17,11 @@ your own entry has your picture and the **wallpaper** chooser.
 What lives where matters for the demo:
 
 - **Folders, wallpaper and night mode** are yours alone. They are kept in your own
-  browser, are sent nowhere, and nobody else sees them.
+  browser, are sent nowhere, and nobody else sees them. Most wallpapers are drawn by
+  the page itself — a gradient with a tiled doodle layer — so they cost nothing to
+  send. A photo wallpaper is a file in `wallpapers/`, served by the gateway, with a
+  translucent layer over it that lightens or darkens by theme so the bubbles stay
+  readable.
 - **Profile and room pictures** are held by `webchat.py`, not by the chat protocol: a
   picture is far larger than the 1024-byte line limit, and a terminal client has no
   use for one. They are shared between everyone on the gateway and are written to
